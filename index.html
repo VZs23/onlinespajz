@@ -1,10 +1,3 @@
-Beépítettem a **„📥 Régi adatok átemelése”** gombot a megosztás/spájz-kezelő panelbe (`🤝 Megosztás`). Ha rákattintasz, átemeli a meglévő adatokat a korábbi gyökérgyűjteményekből (`spajz_items`, `spajz_custom_shopping`, `spajz_lists`, `spajz_logs`) az aktuálisan kiválasztott közös spájzodba (`households/{householdId}/...`).
-
-*(Megjegyzés: ha a jelenlegi Firestore szabályaid blokkolják a régi gyökérgyűjtemények olvasását, akkor a gomb jelzi, hogy a régi gyűjtemények nem olvashatók—ilyenkor átmenetileg engedélyezheted őket a Rules-ban az átemelés idejére, majd visszazárhatod.)*
-
-### Teljes, frissített HTML kód
-
-```html
 <!DOCTYPE html>
 <html lang="hu">
 <head>
@@ -253,7 +246,7 @@ Beépítettem a **„📥 Régi adatok átemelése”** gombot a megosztás/spá
                     });
                     onSelectHousehold(cleanCode);
                 } catch (err) {
-                    setErrorMsg('Csatlakozási hiba (ellenőrizd a kódot vagy a Firestore szabályokat): ' + (err.message || err));
+                    setErrorMsg('Csatlakozási hiba: ' + (err.message || err));
                 } finally {
                     setBusy(false);
                 }
@@ -625,7 +618,7 @@ Beépítettem a **„📥 Régi adatok átemelése”** gombot a megosztás/spá
                         setShareFeedback(`Sikeresen átemelve ${movedCount} bejegyzés a közös spájzba!`);
                     }
                 } catch (err) {
-                    setShareFeedback('Átemelési hiba (ellenőrizd, hogy a régi spajz_ gyűjtemények olvashatók-e a Firestore szabályokban): ' + (err.message || err));
+                    setShareFeedback('Átemelési hiba: ' + (err.message || err));
                 } finally {
                     setIsMigrating(false);
                 }
@@ -2137,5 +2130,3 @@ Beépítettem a **„📥 Régi adatok átemelése”** gombot a megosztás/spá
     </script>
 </body>
 </html>
-
-```

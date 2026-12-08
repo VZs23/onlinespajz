@@ -1,3 +1,10 @@
+Beépítettem a **„📥 Régi adatok átemelése”** gombot a megosztás/spájz-kezelő panelbe (`🤝 Megosztás`). Ha rákattintasz, átemeli a meglévő adatokat a korábbi gyökérgyűjteményekből (`spajz_items`, `spajz_custom_shopping`, `spajz_lists`, `spajz_logs`) az aktuálisan kiválasztott közös spájzodba (`households/{householdId}/...`).
+
+*(Megjegyzés: ha a jelenlegi Firestore szabályaid blokkolják a régi gyökérgyűjtemények olvasását, akkor a gomb jelzi, hogy a régi gyűjtemények nem olvashatók—ilyenkor átmenetileg engedélyezheted őket a Rules-ban az átemelés idejére, majd visszazárhatod.)*
+
+### Teljes, frissített HTML kód
+
+```html
 <!DOCTYPE html>
 <html lang="hu">
 <head>
@@ -11,6 +18,7 @@
     
     <!-- Firebase SDK-k -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
 
     <link rel="manifest" href="manifest.json" />
@@ -35,6 +43,7 @@
         if (!firebase.apps.length) {
             firebase.initializeApp(firebaseConfig);
         }
+        const auth = firebase.auth();
         const db = firebase.firestore();
 
         function QuantitySelector({ value, onChange, darkMode, inputBg, subText, min = 0, step = "any" }) {
@@ -80,7 +89,250 @@
             );
         }
 
+        function AuthScreen({ darkMode, cardBg, inputBg, subText, toggleDarkMode }) {
+            const [isRegister, setIsRegister] = React.useState(false);
+            const [email, setEmail] = React.useState('');
+            const [password, setPassword] = React.useState('');
+            const [errorMsg, setErrorMsg] = React.useState('');
+            const [loading, setLoading] = React.useState(false);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setErrorMsg('');
+                setLoading(true);
+                try {
+                    if (isRegister) {
+                        await auth.createUserWithEmailAndPassword(email.trim(), password);
+                    } else {
+                        await auth.signInWithEmailAndPassword(email.trim(), password);
+                    }
+                } catch (err) {
+                    const code = err.code || '';
+                    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+                        setErrorMsg('Hibás e-mail cím vagy jelszó.');
+                    } else if (code === 'auth/email-already-in-use') {
+                        setErrorMsg('Ez az e-mail cím már regisztrálva van.');
+                    } else if (code === 'auth/weak-password') {
+                        setErrorMsg('A jelszónak legalább 6 karakter hosszúnak kell lennie.');
+                    } else if (code === 'auth/invalid-email') {
+                        setErrorMsg('Érvénytelen e-mail cím formátum.');
+                    } else {
+                        setErrorMsg(err.message || 'Sikertelen bejelentkezés.');
+                    }
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className={`max-w-md mx-auto p-4 min-h-screen flex flex-col justify-center ${darkMode ? 'bg-gray-950 text-gray-100' : 'bg-gray-50 text-gray-900'}`}>
+                    <div className="flex justify-end mb-3">
+                        <button
+                            type="button"
+                            onClick={toggleDarkMode}
+                            className={`p-2 rounded-xl text-sm border ${darkMode ? 'bg-gray-900 border-gray-800 text-white' : 'bg-white border-gray-200 text-gray-800'}`}
+                        >
+                            {darkMode ? '☀️' : '🌙'}
+                        </button>
+                    </div>
+
+                    <div className={`p-6 rounded-2xl shadow-lg border space-y-4 ${cardBg}`}>
+                        <div className="text-center">
+                            <h1 className="text-2xl font-bold text-emerald-600">🏠 Online Spájz</h1>
+                            <p className={`text-xs mt-1 ${subText}`}>
+                                {isRegister ? 'Hozz létre fiókot a közös spájz használatához' : 'Jelentkezz be a közös spájz eléréséhez és megosztásához'}
+                            </p>
+                        </div>
+
+                        {errorMsg && (
+                            <div className="p-3 rounded-xl text-xs bg-red-500/15 border border-red-500/40 text-red-400 font-medium">
+                                ⚠️ {errorMsg}
+                            </div>
+                        )}
+
+                        <form onSubmit={handleSubmit} className="space-y-3">
+                            <div>
+                                <label className={`block text-xs font-medium mb-1 ${subText}`}>E-mail cím</label>
+                                <input
+                                    type="email"
+                                    required
+                                    value={email}
+                                    onChange={e => setEmail(e.target.value)}
+                                    placeholder="pelda@email.hu"
+                                    className={`w-full p-2.5 border rounded-xl text-sm ${inputBg}`}
+                                />
+                            </div>
+                            <div>
+                                <label className={`block text-xs font-medium mb-1 ${subText}`}>Jelszó</label>
+                                <input
+                                    type="password"
+                                    required
+                                    minLength={6}
+                                    value={password}
+                                    onChange={e => setPassword(e.target.value)}
+                                    placeholder="Legalább 6 karakter"
+                                    className={`w-full p-2.5 border rounded-xl text-sm ${inputBg}`}
+                                />
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={loading}
+                                className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white py-2.5 rounded-xl text-sm font-bold shadow-sm transition-all"
+                            >
+                                {loading ? 'Folyamatban...' : (isRegister ? 'Regisztráció' : 'Bejelentkezés')}
+                            </button>
+                        </form>
+
+                        <div className="pt-2 border-t border-gray-200 dark:border-gray-800 text-center">
+                            <button
+                                type="button"
+                                onClick={() => { setIsRegister(!isRegister); setErrorMsg(''); }}
+                                className="text-xs text-emerald-500 font-bold hover:underline"
+                            >
+                                {isRegister ? 'Már van fiókod? Jelentkezz be!' : 'Még nincs fiókod? Regisztrálj itt!'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function HouseholdSetupScreen({ user, darkMode, cardBg, inputBg, subText, onSelectHousehold, onLogout }) {
+            const [newHouseholdName, setNewHouseholdName] = React.useState('Családi spájz');
+            const [joinCode, setJoinCode] = React.useState('');
+            const [busy, setBusy] = React.useState(false);
+            const [errorMsg, setErrorMsg] = React.useState('');
+
+            const createHousehold = async (e) => {
+                e.preventDefault();
+                if (!newHouseholdName.trim()) return;
+                setBusy(true);
+                setErrorMsg('');
+                try {
+                    const docRef = db.collection('households').doc();
+                    await docRef.set({
+                        name: newHouseholdName.trim(),
+                        ownerUid: user.uid,
+                        members: [user.uid],
+                        memberEmails: [user.email || ''],
+                        createdAt: Date.now()
+                    });
+                    await docRef.collection('lists').doc('default').set({
+                        name: '🛒 Fő Bevásárlólista (Spájzba)',
+                        type: 'pantry'
+                    });
+                    await docRef.collection('lists').doc('simple').set({
+                        name: '📝 Sima lista (Nem spájz)',
+                        type: 'simple'
+                    });
+                    onSelectHousehold(docRef.id);
+                } catch (err) {
+                    setErrorMsg('Nem sikerült létrehozni a spájzt: ' + (err.message || err));
+                } finally {
+                    setBusy(false);
+                }
+            };
+
+            const joinHousehold = async (e) => {
+                e.preventDefault();
+                const cleanCode = joinCode.trim();
+                if (!cleanCode) return;
+                setBusy(true);
+                setErrorMsg('');
+                try {
+                    const ref = db.collection('households').doc(cleanCode);
+                    const snap = await ref.get();
+                    if (!snap.exists) {
+                        setErrorMsg('Nem található ilyen spájz kód. Ellenőrizd a megosztott kódot!');
+                        setBusy(false);
+                        return;
+                    }
+                    await ref.update({
+                        members: firebase.firestore.FieldValue.arrayUnion(user.uid),
+                        memberEmails: firebase.firestore.FieldValue.arrayUnion(user.email || '')
+                    });
+                    onSelectHousehold(cleanCode);
+                } catch (err) {
+                    setErrorMsg('Csatlakozási hiba (ellenőrizd a kódot vagy a Firestore szabályokat): ' + (err.message || err));
+                } finally {
+                    setBusy(false);
+                }
+            };
+
+            return (
+                <div className={`max-w-md mx-auto p-4 min-h-screen flex flex-col justify-center space-y-4 ${darkMode ? 'bg-gray-950 text-gray-100' : 'bg-gray-50 text-gray-900'}`}>
+                    <div className={`p-5 rounded-2xl shadow-lg border space-y-4 ${cardBg}`}>
+                        <div className="flex justify-between items-start">
+                            <div>
+                                <h1 className="text-lg font-bold text-emerald-600">🤝 Közös Spájz Beállítása</h1>
+                                <p className={`text-xs ${subText}`}>Belépve mint: <span className="font-semibold">{user.email}</span></p>
+                            </div>
+                            <button onClick={onLogout} className="text-xs px-2.5 py-1.5 rounded-lg bg-red-500/15 text-red-400 font-bold">
+                                Kilépés
+                            </button>
+                        </div>
+
+                        {errorMsg && (
+                            <div className="p-3 rounded-xl text-xs bg-red-500/15 border border-red-500/40 text-red-400">
+                                ⚠️ {errorMsg}
+                            </div>
+                        )}
+
+                        <form onSubmit={createHousehold} className="space-y-2.5 border-t pt-3 border-gray-200 dark:border-gray-800">
+                            <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-500">1. Új közös spájz létrehozása</h2>
+                            <input
+                                type="text"
+                                required
+                                value={newHouseholdName}
+                                onChange={e => setNewHouseholdName(e.target.value)}
+                                placeholder="Spájz neve (pl. Családi spájz)"
+                                className={`w-full p-2.5 border rounded-xl text-xs ${inputBg}`}
+                            />
+                            <button
+                                type="submit"
+                                disabled={busy}
+                                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-xs font-bold"
+                            >
+                                ➕ Létrehozás és belépés
+                            </button>
+                        </form>
+
+                        <form onSubmit={joinHousehold} className="space-y-2.5 border-t pt-3 border-gray-200 dark:border-gray-800">
+                            <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-500">2. Csatlakozás meglévő spájzhoz kóddal</h2>
+                            <p className={`text-[11px] ${subText}`}>Kérd el a másik felhasználótól a Spájz / Háztartás kódot, és illeszd be ide:</p>
+                            <input
+                                type="text"
+                                required
+                                value={joinCode}
+                                onChange={e => setJoinCode(e.target.value)}
+                                placeholder="Másold be a spájz kódot..."
+                                className={`w-full p-2.5 border rounded-xl text-xs ${inputBg}`}
+                            />
+                            <button
+                                type="submit"
+                                disabled={busy}
+                                className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl text-xs font-bold"
+                            >
+                                🔗 Csatlakozás a spájzhoz
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            );
+        }
+
         function App() {
+            const [user, setUser] = React.useState(undefined);
+            const [myHouseholds, setMyHouseholds] = React.useState([]);
+            const [activeHouseholdId, setActiveHouseholdId] = React.useState(() => {
+                return localStorage.getItem('spajz_active_household') || '';
+            });
+            const [showSharePanel, setShowSharePanel] = React.useState(false);
+            const [joinCodeInput, setJoinCodeInput] = React.useState('');
+            const [newShareName, setNewShareName] = React.useState('');
+            const [shareFeedback, setShareFeedback] = React.useState('');
+            const [isMigrating, setIsMigrating] = React.useState(false);
+
             const [activeTab, setActiveTab] = React.useState('inventory');
             const [expandedItemId, setExpandedItemId] = React.useState(null);
             const [editingItemId, setEditingItemId] = React.useState(null);
@@ -96,6 +348,50 @@
                     document.body.className = "bg-gray-50 text-gray-900 pb-24 transition-colors duration-300";
                 }
             }, [darkMode]);
+
+            React.useEffect(() => {
+                const unsub = auth.onAuthStateChanged(u => {
+                    setUser(u || null);
+                });
+                return () => unsub();
+            }, []);
+
+            React.useEffect(() => {
+                if (!user) {
+                    setMyHouseholds([]);
+                    return;
+                }
+                const unsub = db.collection('households')
+                    .where('members', 'array-contains', user.uid)
+                    .onSnapshot(snap => {
+                        const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        setMyHouseholds(list);
+                        if (list.length > 0) {
+                            const saved = localStorage.getItem('spajz_active_household');
+                            const validSaved = list.find(h => h.id === saved);
+                            if (validSaved) {
+                                setActiveHouseholdId(validSaved.id);
+                            } else {
+                                setActiveHouseholdId(list[0].id);
+                                localStorage.setItem('spajz_active_household', list[0].id);
+                            }
+                        } else {
+                            setActiveHouseholdId('');
+                        }
+                    }, err => {
+                        console.error('Households error:', err);
+                    });
+                return () => unsub();
+            }, [user]);
+
+            const selectHousehold = (id) => {
+                setActiveHouseholdId(id);
+                localStorage.setItem('spajz_active_household', id);
+            };
+
+            const getHouseholdRef = () => {
+                return db.collection('households').doc(activeHouseholdId);
+            };
 
             const [items, setItems] = React.useState([]);
             const [customShoppingItems, setCustomShoppingItems] = React.useState([]);
@@ -150,7 +446,6 @@
             const [customTargetCategory, setCustomTargetCategory] = React.useState('Alapanyag');
             const [showAddCustom, setShowAddCustom] = React.useState(false);
 
-            // Online Recept Ajánló állapota
             const [onlineRecipes, setOnlineRecipes] = React.useState([]);
             const [isFetchingOnlineRecipes, setIsFetchingOnlineRecipes] = React.useState(false);
 
@@ -237,29 +532,39 @@
                 if (activeTab === 'recipes') {
                     fetchOnlineRecipes();
                 }
-            }, [activeTab]);
+            }, [activeTab, items]);
 
             React.useEffect(() => {
-                const unsubscribeItems = db.collection('spajz_items').onSnapshot(snapshot => {
+                if (!user || !activeHouseholdId) {
+                    setItems([]);
+                    setCustomShoppingItems([]);
+                    setShoppingLists([]);
+                    setLogs([]);
+                    return;
+                }
+
+                const hRef = db.collection('households').doc(activeHouseholdId);
+
+                const unsubscribeItems = hRef.collection('items').onSnapshot(snapshot => {
                     const loadedItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                     setItems(loadedItems);
                 });
 
-                const unsubscribeShopping = db.collection('spajz_custom_shopping').onSnapshot(snapshot => {
+                const unsubscribeShopping = hRef.collection('custom_shopping').onSnapshot(snapshot => {
                     const loadedShopping = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                     setCustomShoppingItems(loadedShopping);
                 });
 
-                const unsubscribeLists = db.collection('spajz_lists').onSnapshot(snapshot => {
+                const unsubscribeLists = hRef.collection('lists').onSnapshot(snapshot => {
                     const loadedLists = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                     if (loadedLists.length === 0) {
-                        db.collection('spajz_lists').doc('default').set({ name: '🛒 Fő Bevásárlólista (Spájzba)', type: 'pantry' });
-                        db.collection('spajz_lists').doc('simple').set({ name: '📝 Sima lista (Nem spájz)', type: 'simple' });
+                        hRef.collection('lists').doc('default').set({ name: '🛒 Fő Bevásárlólista (Spájzba)', type: 'pantry' });
+                        hRef.collection('lists').doc('simple').set({ name: '📝 Sima lista (Nem spájz)', type: 'simple' });
                     }
                     setShoppingLists(loadedLists);
                 });
 
-                const unsubscribeLogs = db.collection('spajz_logs').onSnapshot(snapshot => {
+                const unsubscribeLogs = hRef.collection('logs').onSnapshot(snapshot => {
                     const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
                     setLogs(loadedLogs.sort((a, b) => b.timestamp - a.timestamp));
                 });
@@ -270,7 +575,114 @@
                     unsubscribeLists();
                     unsubscribeLogs();
                 };
-            }, []);
+            }, [user, activeHouseholdId]);
+
+            const addLogEntry = async (payload) => {
+                if (!activeHouseholdId) return;
+                await getHouseholdRef().collection('logs').add({
+                    ...payload,
+                    by: user?.email || 'Tag',
+                    date: new Date().toLocaleDateString(),
+                    timestamp: Date.now()
+                });
+            };
+
+            const handleMigrateLegacyData = async () => {
+                if (!activeHouseholdId || !user) return;
+                setIsMigrating(true);
+                setShareFeedback('');
+                try {
+                    const hRef = getHouseholdRef();
+                    let movedCount = 0;
+
+                    const copyCollection = async (sourceColName, targetSubColName, docIdMode = 'auto') => {
+                        const snap = await db.collection(sourceColName).get();
+                        if (snap.empty) return;
+                        const batch = db.batch();
+                        snap.docs.forEach(d => {
+                            const targetRef = docIdMode === 'keep'
+                                ? hRef.collection(targetSubColName).doc(d.id)
+                                : hRef.collection(targetSubColName).doc();
+                            batch.set(targetRef, {
+                                ...d.data(),
+                                migratedFrom: sourceColName,
+                                migratedAt: Date.now()
+                            }, { merge: true });
+                            movedCount++;
+                        });
+                        await batch.commit();
+                    };
+
+                    await copyCollection('spajz_items', 'items', 'auto');
+                    await copyCollection('spajz_custom_shopping', 'custom_shopping', 'auto');
+                    await copyCollection('spajz_lists', 'lists', 'keep');
+                    await copyCollection('spajz_logs', 'logs', 'auto');
+
+                    if (movedCount === 0) {
+                        setShareFeedback('Nem volt átemelhető adat a régi gyűjteményekben (vagy már üresek).');
+                    } else {
+                        await addLogEntry({ text: `Régi spájz adatok átemelve (${movedCount} bejegyzés)` });
+                        setShareFeedback(`Sikeresen átemelve ${movedCount} bejegyzés a közös spájzba!`);
+                    }
+                } catch (err) {
+                    setShareFeedback('Átemelési hiba (ellenőrizd, hogy a régi spajz_ gyűjtemények olvashatók-e a Firestore szabályokban): ' + (err.message || err));
+                } finally {
+                    setIsMigrating(false);
+                }
+            };
+
+            const handleCreateSharedHousehold = async (e) => {
+                e.preventDefault();
+                if (!newShareName.trim() || !user) return;
+                setShareFeedback('');
+                try {
+                    const docRef = db.collection('households').doc();
+                    await docRef.set({
+                        name: newShareName.trim(),
+                        ownerUid: user.uid,
+                        members: [user.uid],
+                        memberEmails: [user.email || ''],
+                        createdAt: Date.now()
+                    });
+                    await docRef.collection('lists').doc('default').set({ name: '🛒 Fő Bevásárlólista (Spájzba)', type: 'pantry' });
+                    await docRef.collection('lists').doc('simple').set({ name: '📝 Sima lista (Nem spájz)', type: 'simple' });
+                    selectHousehold(docRef.id);
+                    setNewShareName('');
+                    setShareFeedback('Új közös spájz létrehozva és aktiválva!');
+                } catch (err) {
+                    setShareFeedback('Hiba: ' + (err.message || err));
+                }
+            };
+
+            const handleJoinSharedHousehold = async (e) => {
+                e.preventDefault();
+                const code = joinCodeInput.trim();
+                if (!code || !user) return;
+                setShareFeedback('');
+                try {
+                    const ref = db.collection('households').doc(code);
+                    const snap = await ref.get();
+                    if (!snap.exists) {
+                        setShareFeedback('Nem található ilyen spájz kód.');
+                        return;
+                    }
+                    await ref.update({
+                        members: firebase.firestore.FieldValue.arrayUnion(user.uid),
+                        memberEmails: firebase.firestore.FieldValue.arrayUnion(user.email || '')
+                    });
+                    selectHousehold(code);
+                    setJoinCodeInput('');
+                    setShareFeedback('Sikeresen csatlakoztál a megosztott spájzhoz!');
+                } catch (err) {
+                    setShareFeedback('Hiba a csatlakozáskor: ' + (err.message || err));
+                }
+            };
+
+            const copyHouseholdCode = () => {
+                if (!activeHouseholdId) return;
+                navigator.clipboard?.writeText(activeHouseholdId);
+                setShareFeedback('Spájz kód kimásolva: ' + activeHouseholdId);
+            };
 
             const recordActionForUndo = () => {
                 setUndoStack(prev => [...prev, JSON.parse(JSON.stringify(items))]);
@@ -278,25 +690,26 @@
             };
 
             const undo = async () => {
-                if (undoStack.length === 0) return;
+                if (undoStack.length === 0 || !activeHouseholdId) return;
                 const previousState = undoStack[undoStack.length - 1];
                 const newUndoStack = undoStack.slice(0, undoStack.length - 1);
 
                 setRedoStack(prev => [JSON.parse(JSON.stringify(items)), ...prev]);
                 setUndoStack(newUndoStack);
 
+                const hRef = getHouseholdRef();
                 const batch = db.batch();
                 const currentIds = items.map(i => i.id);
                 const prevIds = previousState.map(i => i.id);
 
                 for (const item of previousState) {
                     const { id, ...data } = item;
-                    const docRef = db.collection('spajz_items').doc(id);
+                    const docRef = hRef.collection('items').doc(id);
                     batch.set(docRef, data);
                 }
                 for (const id of currentIds) {
                     if (!prevIds.includes(id)) {
-                        const docRef = db.collection('spajz_items').doc(id);
+                        const docRef = hRef.collection('items').doc(id);
                         batch.delete(docRef);
                     }
                 }
@@ -311,32 +724,33 @@
                             si => si.name && si.name.toLowerCase().trim() === prevItem.name.toLowerCase().trim()
                         );
                         if (shopMatch) {
-                            await db.collection('spajz_custom_shopping').doc(shopMatch.id).delete();
+                            await hRef.collection('custom_shopping').doc(shopMatch.id).delete();
                         }
                     }
                 }
             };
 
             const redo = async () => {
-                if (redoStack.length === 0) return;
+                if (redoStack.length === 0 || !activeHouseholdId) return;
                 const nextState = redoStack[0];
                 const newRedoStack = redoStack.slice(1);
 
                 setUndoStack(prev => [...prev, JSON.parse(JSON.stringify(items))]);
                 setRedoStack(newRedoStack);
 
+                const hRef = getHouseholdRef();
                 const batch = db.batch();
                 const currentIds = items.map(i => i.id);
                 const nextIds = nextState.map(i => i.id);
 
                 for (const item of nextState) {
                     const { id, ...data } = item;
-                    const docRef = db.collection('spajz_items').doc(id);
+                    const docRef = hRef.collection('items').doc(id);
                     batch.set(docRef, data);
                 }
                 for (const id of currentIds) {
                     if (!nextIds.includes(id)) {
-                        const docRef = db.collection('spajz_items').doc(id);
+                        const docRef = hRef.collection('items').doc(id);
                         batch.delete(docRef);
                     }
                 }
@@ -351,15 +765,16 @@
                             si => si.name && si.name.toLowerCase().trim() === nextItem.name.toLowerCase().trim()
                         );
                         if (shopMatch) {
-                            await db.collection('spajz_custom_shopping').doc(shopMatch.id).delete();
+                            await hRef.collection('custom_shopping').doc(shopMatch.id).delete();
                         }
                     }
                 }
             };
 
             const resetLogs = async () => {
+                if (!activeHouseholdId) return;
                 if (confirm("Biztosan törölni szeretnéd a naplót és a Top 10 fogyasztási statisztikát?")) {
-                    const snapshot = await db.collection('spajz_logs').get();
+                    const snapshot = await getHouseholdRef().collection('logs').get();
                     const batch = db.batch();
                     snapshot.docs.forEach(doc => {
                         batch.delete(doc.ref);
@@ -387,8 +802,8 @@
 
             const handleCreateList = async (e) => {
                 e.preventDefault();
-                if (!newListName.trim()) return;
-                await db.collection('spajz_lists').add({
+                if (!newListName.trim() || !activeHouseholdId) return;
+                await getHouseholdRef().collection('lists').add({
                     name: newListName,
                     type: newListType,
                     timestamp: Date.now()
@@ -398,11 +813,13 @@
             };
 
             const deleteList = async (listId, listName) => {
+                if (!activeHouseholdId) return;
                 if (confirm(`Biztosan törölni szeretnéd a(z) "${listName}" listát és a hozzá tartozó tételeket?`)) {
-                    await db.collection('spajz_lists').doc(listId).delete();
+                    const hRef = getHouseholdRef();
+                    await hRef.collection('lists').doc(listId).delete();
                     const itemsToDelete = customShoppingItems.filter(i => (i.listId || 'default') === listId);
                     itemsToDelete.forEach(async (item) => {
-                        await db.collection('spajz_custom_shopping').doc(item.id).delete();
+                        await hRef.collection('custom_shopping').doc(item.id).delete();
                     });
                     setActiveListId('default');
                 }
@@ -410,10 +827,11 @@
 
             const handleAddItem = async (e) => {
                 e.preventDefault();
-                if (!newName.trim()) return;
+                if (!newName.trim() || !activeHouseholdId) return;
 
                 recordActionForUndo();
 
+                const hRef = getHouseholdRef();
                 const finalStorage = newStorage === 'Saját tárolóhely...' ? (customStorageInput.trim() || 'Kamra') : newStorage;
                 const finalCategory = newCategory === 'Saját kategória...' ? (customCategoryInput.trim() || 'Egyéb') : newCategory;
                 const finalUnit = newUnit === 'Saját mértékegység...' ? (customUnitInput.trim() || 'db') : newUnit;
@@ -443,7 +861,7 @@
 
                 if (!hasEnough && newItem.autoShopping !== false) {
                     if (!existingShopMatch) {
-                        await db.collection('spajz_custom_shopping').add({
+                        await hRef.collection('custom_shopping').add({
                             name: newItem.name,
                             qty: Math.max(1, newItem.min > 0 ? (newItem.min - newItem.qty) : 1),
                             unit: newItem.unit,
@@ -455,15 +873,13 @@
                     }
                 } else if (hasEnough) {
                     if (existingShopMatch) {
-                        await db.collection('spajz_custom_shopping').doc(existingShopMatch.id).delete();
+                        await hRef.collection('custom_shopping').doc(existingShopMatch.id).delete();
                     }
                 }
 
-                await db.collection('spajz_items').add(newItem);
-                await db.collection('spajz_logs').add({ 
-                    text: `Hozzáadva [${finalStorage}]: ${newName} (${newItem.qty} ${newItem.unit})`, 
-                    date: new Date().toLocaleDateString(), 
-                    timestamp: Date.now() 
+                await hRef.collection('items').add(newItem);
+                await addLogEntry({
+                    text: `Hozzáadva [${finalStorage}]: ${newName} (${newItem.qty} ${newItem.unit})`
                 });
                 
                 setNewName('');
@@ -505,10 +921,11 @@
             };
 
             const saveEdit = async (id) => {
-                if (!editName.trim()) return;
+                if (!editName.trim() || !activeHouseholdId) return;
 
                 recordActionForUndo();
 
+                const hRef = getHouseholdRef();
                 const finalEditStorage = editStorage === 'Saját tárolóhely...' ? (editCustomStorageInput.trim() || 'Kamra') : editStorage;
                 const finalEditCategory = editCategory === 'Saját kategória...' ? (editCustomCategoryInput.trim() || 'Egyéb') : editCategory;
                 const finalEditExpiry = editExpiryDays ? calculateExpiryFromDays(editExpiryDays) : editExpiry;
@@ -525,11 +942,11 @@
 
                 if (hasEnough) {
                     if (existingShopMatch) {
-                        await db.collection('spajz_custom_shopping').doc(existingShopMatch.id).delete();
+                        await hRef.collection('custom_shopping').doc(existingShopMatch.id).delete();
                     }
                 } else {
                     if (!existingShopMatch) {
-                        await db.collection('spajz_custom_shopping').add({
+                        await hRef.collection('custom_shopping').add({
                             name: editName.trim(),
                             qty: Math.max(1, newMinNum > 0 ? (newMinNum - currentQty) : 1),
                             unit: targetItem ? targetItem.unit || 'db' : 'db',
@@ -541,7 +958,7 @@
                     }
                 }
 
-                await db.collection('spajz_items').doc(id).update({
+                await hRef.collection('items').doc(id).update({
                     name: editName.trim(),
                     category: finalEditCategory,
                     storage: finalEditStorage,
@@ -549,19 +966,17 @@
                     min: newMinNum,
                     unit: editUnit
                 });
-                await db.collection('spajz_logs').add({ 
-                    text: `Módosítva a spájzban: ${editName}`, 
-                    date: new Date().toLocaleDateString(), 
-                    timestamp: Date.now() 
+                await addLogEntry({
+                    text: `Módosítva a spájzban: ${editName}`
                 });
                 setEditingItemId(null);
             };
 
             const handleAddCustomShopping = async (e) => {
                 e.preventDefault();
-                if (!customName.trim()) return;
+                if (!customName.trim() || !activeHouseholdId) return;
                 
-                await db.collection('spajz_custom_shopping').add({ 
+                await getHouseholdRef().collection('custom_shopping').add({ 
                     name: customName.trim(), 
                     qty: Number(customQty) || 1,
                     unit: customUnit || 'db',
@@ -576,25 +991,25 @@
             };
 
             const markAsPurchased = async (shoppingItem, isPantryList) => {
+                if (!activeHouseholdId) return;
                 recordActionForUndo();
 
+                const hRef = getHouseholdRef();
                 if (isPantryList) {
                     const cleanShopName = shoppingItem.name.toLowerCase().trim();
                     const existingItem = items.find(i => i.name && i.name.toLowerCase().trim() === cleanShopName);
                     const addQty = shoppingItem.qty || 1;
 
                     if (existingItem) {
-                        await db.collection('spajz_items').doc(existingItem.id).update({
+                        await hRef.collection('items').doc(existingItem.id).update({
                             qty: (Number(existingItem.qty) || 0) + addQty
                         });
-                        await db.collection('spajz_logs').add({
-                            text: `Vásárolva & Feltöltve a spájzba: ${shoppingItem.name} (+${addQty} ${existingItem.unit || 'db'})`,
-                            date: new Date().toLocaleDateString(),
-                            timestamp: Date.now()
+                        await addLogEntry({
+                            text: `Vásárolva & Feltöltve a spájzba: ${shoppingItem.name} (+${addQty} ${existingItem.unit || 'db'})`
                         });
                     } else {
                         const today = new Date().toISOString().split('T')[0];
-                        await db.collection('spajz_items').add({
+                        await hRef.collection('items').add({
                             name: shoppingItem.name,
                             category: shoppingItem.category || 'Alapanyag',
                             storage: shoppingItem.storage || 'Kamra',
@@ -606,41 +1021,36 @@
                             expiryDate: '',
                             timestamp: Date.now()
                         });
-                        await db.collection('spajz_logs').add({
-                            text: `Új élelmiszerként megvéve & spájzba vezetve: ${shoppingItem.name} (${addQty} ${shoppingItem.unit || 'db'})`,
-                            date: new Date().toLocaleDateString(),
-                            timestamp: Date.now()
+                        await addLogEntry({
+                            text: `Új élelmiszerként megvéve & spájzba vezetve: ${shoppingItem.name} (${addQty} ${shoppingItem.unit || 'db'})`
                         });
                     }
                 }
 
-                await db.collection('spajz_custom_shopping').doc(shoppingItem.id).delete();
+                await hRef.collection('custom_shopping').doc(shoppingItem.id).delete();
             };
 
             const updateQty = async (id, delta) => {
                 const item = items.find(i => i.id === id);
-                if (!item) return;
+                if (!item || !activeHouseholdId) return;
 
                 recordActionForUndo();
 
+                const hRef = getHouseholdRef();
                 const currentQty = Number(item.qty) || 0;
                 const newQty = Math.max(0, currentQty + delta);
                 const itemMin = item.min !== undefined ? Number(item.min) : 0;
                 
                 if (delta < 0) {
-                    await db.collection('spajz_logs').add({
+                    await addLogEntry({
                         text: `Fogyasztva / Levonva: ${item.name} (-${Math.abs(delta)} ${item.unit})`,
                         itemName: item.name,
                         consumedQty: Math.abs(delta),
-                        unit: item.unit,
-                        date: new Date().toLocaleDateString(),
-                        timestamp: Date.now()
+                        unit: item.unit
                     });
                 } else if (delta > 0) {
-                    await db.collection('spajz_logs').add({
-                        text: `Készlet növelve: ${item.name} (+${delta} ${item.unit})`,
-                        date: new Date().toLocaleDateString(),
-                        timestamp: Date.now()
+                    await addLogEntry({
+                        text: `Készlet növelve: ${item.name} (+${delta} ${item.unit})`
                     });
                 }
 
@@ -653,7 +1063,7 @@
 
                 if (!hasEnough && item.autoShopping !== false) {
                     if (!existingShopMatch) {
-                        await db.collection('spajz_custom_shopping').add({
+                        await hRef.collection('custom_shopping').add({
                             name: item.name,
                             qty: Math.max(1, itemMin > 0 ? (itemMin - newQty) : 1),
                             unit: item.unit || 'db',
@@ -665,28 +1075,70 @@
                     }
                 } else if (hasEnough) {
                     if (existingShopMatch) {
-                        await db.collection('spajz_custom_shopping').doc(existingShopMatch.id).delete();
+                        await hRef.collection('custom_shopping').doc(existingShopMatch.id).delete();
                     }
                 }
 
-                await db.collection('spajz_items').doc(id).update({ qty: newQty });
+                await hRef.collection('items').doc(id).update({ qty: newQty });
             };
 
             const deletePantryItem = async (id, name) => {
+                if (!activeHouseholdId) return;
                 if (confirm(`Biztosan törölni szeretnéd ezt a tételt: ${name}?`)) {
                     recordActionForUndo();
-                    await db.collection('spajz_items').doc(id).delete();
-                    await db.collection('spajz_logs').add({ 
-                        text: `Törölve a spájzból: ${name}`, 
-                        date: new Date().toLocaleDateString(), 
-                        timestamp: Date.now() 
+                    await getHouseholdRef().collection('items').doc(id).delete();
+                    await addLogEntry({
+                        text: `Törölve a spájzból: ${name}`
                     });
                 }
             };
 
             const removeCustomShopping = async (id) => {
-                await db.collection('spajz_custom_shopping').doc(id).delete();
+                if (!activeHouseholdId) return;
+                await getHouseholdRef().collection('custom_shopping').doc(id).delete();
             };
+
+            const bgClass = darkMode ? 'bg-gray-950 text-gray-100' : 'bg-gray-50 text-gray-900';
+            const cardBg = darkMode ? 'bg-gray-900 border-gray-800 text-gray-100' : 'bg-white border-gray-100 text-gray-900';
+            const inputBg = darkMode ? 'bg-gray-800 border-gray-700 text-white placeholder-gray-400' : 'bg-white border-gray-200 text-gray-900';
+            const subText = darkMode ? 'text-gray-400' : 'text-gray-500';
+            const navBg = darkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-200';
+
+            if (user === undefined) {
+                return (
+                    <div className={`min-h-screen flex items-center justify-center ${bgClass}`}>
+                        <p className="text-sm font-semibold text-emerald-500 animate-pulse">⏳ Betöltés...</p>
+                    </div>
+                );
+            }
+
+            if (!user) {
+                return (
+                    <AuthScreen
+                        darkMode={darkMode}
+                        cardBg={cardBg}
+                        inputBg={inputBg}
+                        subText={subText}
+                        toggleDarkMode={toggleDarkMode}
+                    />
+                );
+            }
+
+            if (!activeHouseholdId) {
+                return (
+                    <HouseholdSetupScreen
+                        user={user}
+                        darkMode={darkMode}
+                        cardBg={cardBg}
+                        inputBg={inputBg}
+                        subText={subText}
+                        onSelectHousehold={selectHousehold}
+                        onLogout={() => auth.signOut()}
+                    />
+                );
+            }
+
+            const currentHouseholdObj = myHouseholds.find(h => h.id === activeHouseholdId) || { name: 'Közös spájz', members: [user.uid] };
 
             const todayStr = new Date().toISOString().split('T')[0];
 
@@ -737,34 +1189,139 @@
             const isPantryList = currentListObj.type === 'pantry';
             const currentListCustomItems = customShoppingItems.filter(i => (i.listId || 'default') === activeListId);
 
-            const bgClass = darkMode ? 'bg-gray-950 text-gray-100' : 'bg-gray-50 text-gray-900';
-            const cardBg = darkMode ? 'bg-gray-900 border-gray-800 text-gray-100' : 'bg-white border-gray-100 text-gray-900';
-            const inputBg = darkMode ? 'bg-gray-800 border-gray-700 text-white placeholder-gray-400' : 'bg-white border-gray-200 text-gray-900';
-            const subText = darkMode ? 'text-gray-400' : 'text-gray-500';
-            const navBg = darkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-200';
-
             return (
                 <div className={`max-w-md md:max-w-4xl lg:max-w-5xl mx-auto p-4 md:p-6 min-h-screen flex flex-col justify-between ${bgClass}`}>
                     <div>
                         {/* Fejléc */}
-                        <header className="bg-emerald-700 text-white p-4 rounded-2xl shadow-lg mb-4 flex justify-between items-center">
-                            <div>
-                                <h1 className="text-xl font-bold">🏠 Online Spájz</h1>
-                                <p className="text-xs text-emerald-100">☁️ Felhőben szinkronizálva</p>
+                        <header className="bg-emerald-700 text-white p-4 rounded-2xl shadow-lg mb-3 flex justify-between items-center gap-2">
+                            <div className="min-w-0">
+                                <h1 className="text-lg md:text-xl font-bold truncate">🏠 {currentHouseholdObj.name}</h1>
+                                <p className="text-[11px] text-emerald-100 truncate">
+                                    👤 {user.email} • 👥 {(currentHouseholdObj.members || []).length} tag
+                                </p>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => { setShowSharePanel(!showSharePanel); setShareFeedback(''); }}
+                                    className="bg-emerald-800 hover:bg-emerald-900 text-white px-2.5 py-2 rounded-xl text-xs font-bold shadow-sm"
+                                    title="Spájz megosztása"
+                                >
+                                    🤝 Megosztás
+                                </button>
                                 <button 
+                                    type="button"
                                     onClick={toggleDarkMode} 
-                                    className="bg-emerald-800 hover:bg-emerald-900 text-white p-2 rounded-xl text-sm shadow-md transition-all flex items-center justify-center w-9 h-9"
+                                    className="bg-emerald-800 hover:bg-emerald-900 text-white p-2 rounded-xl text-sm shadow-sm flex items-center justify-center w-9 h-9"
                                     title={darkMode ? "Világos módra váltás" : "Sötét módra váltás"}
                                 >
                                     {darkMode ? '☀️' : '🌙'}
                                 </button>
-                                <span className="bg-emerald-800 text-xs px-3 py-1.5 rounded-full font-semibold">
-                                    {items.length} tétel
-                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => auth.signOut()}
+                                    className="bg-emerald-900/80 hover:bg-red-700 text-white px-2.5 py-2 rounded-xl text-xs font-bold"
+                                    title="Kijelentkezés"
+                                >
+                                    Kilép
+                                </button>
                             </div>
                         </header>
+
+                        {/* Megosztás és Spájz-váltó panel */}
+                        {showSharePanel && (
+                            <div className={`p-4 rounded-2xl shadow-md border mb-4 space-y-3 ${cardBg}`}>
+                                <div className="flex justify-between items-center">
+                                    <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-500">🤝 Közös Spájz Megosztása és Kezelése</h2>
+                                    <button type="button" onClick={() => setShowSharePanel(false)} className="text-xs text-gray-400 hover:text-gray-200">✕</button>
+                                </div>
+
+                                {shareFeedback && (
+                                    <div className="p-2.5 rounded-xl text-xs bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 font-medium">
+                                        {shareFeedback}
+                                    </div>
+                                )}
+
+                                <div className={`p-3 rounded-xl border space-y-1.5 ${darkMode ? 'bg-gray-950 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
+                                    <p className={`text-[11px] font-bold ${subText}`}>Jelenlegi spájz megosztó kódja (add át annak, akivel közösen szerkesztitek):</p>
+                                    <div className="flex gap-2 items-center">
+                                        <code className={`flex-1 p-2 rounded-lg text-xs font-mono select-all border ${inputBg}`}>
+                                            {activeHouseholdId}
+                                        </code>
+                                        <button type="button" onClick={copyHouseholdCode} className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-xs font-bold">
+                                            📋 Másolás
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className={`p-3 rounded-xl border flex flex-wrap justify-between items-center gap-2 ${darkMode ? 'bg-gray-950 border-gray-800' : 'bg-gray-50 border-gray-200'}`}>
+                                    <div>
+                                        <p className="text-xs font-bold text-emerald-500">📦 Korábbi adatok átemelése</p>
+                                        <p className={`text-[10px] ${subText}`}>Átmásolja a régi spajz_items, listák és napló bejegyzéseket ebbe a spájzba.</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        disabled={isMigrating}
+                                        onClick={handleMigrateLegacyData}
+                                        className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white px-3 py-2 rounded-lg text-xs font-bold"
+                                    >
+                                        {isMigrating ? '⏳ Átemelés...' : '📥 Régi adatok átemelése'}
+                                    </button>
+                                </div>
+
+                                {myHouseholds.length > 1 && (
+                                    <div>
+                                        <label className={`block text-[11px] font-bold mb-1 ${subText}`}>Spájzaid közötti váltás:</label>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {myHouseholds.map(h => (
+                                                <button
+                                                    key={h.id}
+                                                    type="button"
+                                                    onClick={() => selectHousehold(h.id)}
+                                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold ${h.id === activeHouseholdId ? 'bg-emerald-600 text-white' : darkMode ? 'bg-gray-800 text-gray-300' : 'bg-gray-200 text-gray-700'}`}
+                                                >
+                                                    {h.name}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                                    <form onSubmit={handleJoinSharedHousehold} className="space-y-1.5">
+                                        <label className={`block text-[11px] font-bold ${subText}`}>Csatlakozás másik spájzhoz kóddal:</label>
+                                        <div className="flex gap-1.5">
+                                            <input
+                                                type="text"
+                                                value={joinCodeInput}
+                                                onChange={e => setJoinCodeInput(e.target.value)}
+                                                placeholder="Spájz kód..."
+                                                className={`flex-1 p-2 border rounded-xl text-xs ${inputBg}`}
+                                            />
+                                            <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-xl text-xs font-bold">
+                                                Belépés
+                                            </button>
+                                        </div>
+                                    </form>
+
+                                    <form onSubmit={handleCreateSharedHousehold} className="space-y-1.5">
+                                        <label className={`block text-[11px] font-bold ${subText}`}>Új közös spájz létrehozása:</label>
+                                        <div className="flex gap-1.5">
+                                            <input
+                                                type="text"
+                                                value={newShareName}
+                                                onChange={e => setNewShareName(e.target.value)}
+                                                placeholder="Pl. Nyaraló spájz..."
+                                                className={`flex-1 p-2 border rounded-xl text-xs ${inputBg}`}
+                                            />
+                                            <button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-xl text-xs font-bold">
+                                                Létrehoz
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        )}
 
                         {/* Figyelmeztető sáv */}
                         {customShoppingItems.length > 0 && (
@@ -1534,9 +2091,12 @@
                                             <p className={`text-xs ${subText}`}>Még nincs rögzített naplóbejegyzés.</p>
                                         ) : (
                                             logs.map(log => (
-                                                <div key={log.id} className={`p-2.5 rounded-xl text-xs flex justify-between items-center border ${darkMode ? 'bg-gray-800 border-gray-700' : 'bg-gray-50 border-gray-100'}`}>
-                                                    <span>{log.text}</span>
-                                                    <span className="text-gray-500 text-[10px]">{log.date}</span>
+                                                <div key={log.id} className={`p-2.5 rounded-xl text-xs flex justify-between items-center gap-2 border ${darkMode ? 'bg-gray-800 border-gray-700' : 'bg-gray-50 border-gray-100'}`}>
+                                                    <div>
+                                                        <div>{log.text}</div>
+                                                        {log.by && <div className="text-[10px] text-emerald-500">{log.by}</div>}
+                                                    </div>
+                                                    <span className="text-gray-500 text-[10px] shrink-0">{log.date}</span>
                                                 </div>
                                             ))
                                         )}
@@ -1577,3 +2137,5 @@
     </script>
 </body>
 </html>
+
+```
